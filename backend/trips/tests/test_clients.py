@@ -1,4 +1,5 @@
 import pytest
+import requests
 import responses
 
 from trips.clients.http import build_session
@@ -79,7 +80,7 @@ def test_open_meteo_combines_rain_and_showers():
     assert first.snow_in_per_hr == [0.0, 0.3]
     assert second.rain_in_per_hr == [0.0]
     params = responses.calls[0].request.params
-    assert params["latitude"] == "40.0000,41.0000"
+    assert params["latitude"] == "40.00,41.00"
     assert params["wind_speed_unit"] == "mph"
     assert params["precipitation_unit"] == "inch"
     assert params["start_hour"] == "2026-01-01T12:00"
@@ -114,3 +115,13 @@ def test_server_errors_become_external_service_errors():
 
     with pytest.raises(ExternalServiceError):
         PhotonClient("https://geo.test", build_session()).search("Denver")
+
+
+@responses.activate
+def test_connection_failures_do_not_leak_request_details():
+    responses.get("https://geo.test/api/", body=requests.ConnectionError("reset by peer"))
+
+    with pytest.raises(ExternalServiceError) as error:
+        PhotonClient("https://geo.test", build_session()).search("Denver")
+
+    assert str(error.value) == "Geocoding service is unavailable: the request could not be completed"

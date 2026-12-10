@@ -1,9 +1,13 @@
+import logging
+
 import requests
 from django.conf import settings
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from trips.exceptions import ExternalServiceError
+
+logger = logging.getLogger(__name__)
 
 
 def build_session() -> requests.Session:
@@ -24,7 +28,8 @@ def get_json(session: requests.Session, service: str, url: str, params: dict) ->
     try:
         response = session.get(url, params=params, timeout=settings.TRUCK_ROUTING["HTTP_TIMEOUT_SECONDS"])
     except requests.RequestException as error:
-        raise ExternalServiceError(service, str(error)) from error
+        logger.warning("%s request failed: %s", service, error)
+        raise ExternalServiceError(service, "the request could not be completed") from error
 
     try:
         payload = response.json()

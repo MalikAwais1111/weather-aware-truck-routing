@@ -1,0 +1,6 @@
+.tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+}

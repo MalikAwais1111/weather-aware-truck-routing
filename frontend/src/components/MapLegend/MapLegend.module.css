@@ -1,0 +1,50 @@
+.legend {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: rgb(255 255 255 / 0.96);
+  box-shadow: var(--shadow-md);
+  font-size: 0.78rem;
+}
+
+.title {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.levels {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.levels li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch {
+  width: 18px;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.scale {
+  margin-top: 10px;
+}
+
+.gradient {
+  display: block;
+  width: 130px;
+  height: 8px;
+  border-radius: 4px;
+}
+
+.range {
+  display: flex;
+  justify-content: space-between;
+  color: var(--color-text-muted);
+}

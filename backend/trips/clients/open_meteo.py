@@ -24,12 +24,14 @@ class OpenMeteoClient:
     def hourly(self, coordinates: list[Coordinate], start: datetime, end: datetime) -> list[HourlyForecast]:
         """Hourly forecasts for ``coordinates`` between ``start`` and ``end`` (UTC, whole hours).
 
-        Rain is reported as ``rain + showers`` because Open-Meteo splits large-scale and
-        convective rain, and both are rain for a driver. Snowfall is in inches of snow per hour.
+        Coordinates are sent at 0.01° (~1 km), finer than the forecast models, which keeps the
+        request URL short enough for upstream proxies. Rain is reported as ``rain + showers``
+        because Open-Meteo splits large-scale and convective rain, and both are rain for a driver.
+        Snowfall is in inches of snow per hour.
         """
         params = {
-            "latitude": ",".join(f"{lat:.4f}" for lat, _ in coordinates),
-            "longitude": ",".join(f"{lon:.4f}" for _, lon in coordinates),
+            "latitude": ",".join(f"{lat:.2f}" for lat, _ in coordinates),
+            "longitude": ",".join(f"{lon:.2f}" for _, lon in coordinates),
             "hourly": HOURLY_VARIABLES,
             "wind_speed_unit": "mph",
             "precipitation_unit": "inch",

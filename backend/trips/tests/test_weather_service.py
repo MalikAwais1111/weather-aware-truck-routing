@@ -56,4 +56,4 @@ def test_large_requests_are_split_into_batches():
 
     make_service(client).forecasts_for(points, START, START + timedelta(hours=3))
 
-    assert sorted(len(batch) for batch in client.requests) == [50, 100, 100]
+    assert sorted(len(batch) for batch in client.requests) == [50, 50, 50, 50, 50]

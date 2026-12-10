@@ -10,7 +10,7 @@ from trips.domain.forecast import HourlyForecast
 from trips.domain.geo import Coordinate
 
 SNAP_DEGREES = 0.05
-BATCH_SIZE = 100
+BATCH_SIZE = 50
 MAX_PARALLEL_REQUESTS = 4
 
 
