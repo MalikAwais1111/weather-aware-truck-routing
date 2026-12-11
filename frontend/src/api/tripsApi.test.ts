@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { TripPlanDto } from './dto'
-import { planTrip } from './tripsApi'
+import { planTrip, requestForecastWindow } from './tripsApi'
 
 const responseBody: TripPlanDto = {
   origin: { label: 'Chicago', lat: 41.88, lon: -87.63 },
@@ -55,25 +55,62 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('planTrip', () => {
-  it('sends a snake_case request and returns a camelCase plan', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(responseBody), { status: 200 }))
-    vi.stubGlobal('fetch', fetchMock)
+const tripRequest = {
+  origin: responseBody.origin,
+  destination: responseBody.destination,
+  departureTime: '2026-12-10T15:00:00.000Z',
+  loadWeightLbs: 42000,
+  sampleIntervalMiles: 25,
+} as const
 
-    const plan = await planTrip({
-      origin: responseBody.origin,
-      destination: responseBody.destination,
-      departureTime: '2026-12-10T15:00:00.000Z',
-      loadWeightLbs: 42000,
-      sampleIntervalMiles: 25,
+const tripRequestDto = {
+  origin: responseBody.origin,
+  destination: responseBody.destination,
+  departure_time: '2026-12-10T15:00:00.000Z',
+  load_weight_lbs: 42000,
+  sample_interval_miles: 25,
+}
+
+function mockFetch(body: unknown) {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+describe('requestForecastWindow', () => {
+  it('sends the trip and returns the forecast forecastWindow', async () => {
+    const fetchMock = mockFetch({
+      start_time: '2026-12-10T15:00:00Z',
+      end_time: '2026-12-12T17:00:00Z',
+      points: [[41.9, -87.65]],
     })
 
+    const forecastWindow = await requestForecastWindow(tripRequest)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/trips/forecast-points/')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(tripRequestDto)
+    expect(forecastWindow).toEqual({
+      startTime: '2026-12-10T15:00:00Z',
+      endTime: '2026-12-12T17:00:00Z',
+      points: [[41.9, -87.65]],
+    })
+  })
+})
+
+describe('planTrip', () => {
+  it('sends the trip with its forecasts and returns a camelCase plan', async () => {
+    const fetchMock = mockFetch(responseBody)
+    const forecastWindow = { startTime: '2026-12-10T15:00:00Z', endTime: '2026-12-10T16:00:00Z', points: [] }
+    const forecast = { lat: 41.9, lon: -87.65, windMph: [27], rainInPerHr: [0.01], snowInPerHr: [0] }
+
+    const plan = await planTrip(tripRequest, forecastWindow, [forecast])
+
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
-      origin: responseBody.origin,
-      destination: responseBody.destination,
-      departure_time: '2026-12-10T15:00:00.000Z',
-      load_weight_lbs: 42000,
-      sample_interval_miles: 25,
+      ...tripRequestDto,
+      weather: {
+        start_time: '2026-12-10T15:00:00Z',
+        points: [{ lat: 41.9, lon: -87.65, wind_mph: [27], rain_in_per_hr: [0.01], snow_in_per_hr: [0] }],
+      },
     })
     expect(plan.recommendedRouteId).toBe('route-2')
     expect(plan.routes[0].riskSummary.milesByLevel.moderate).toBe(100)

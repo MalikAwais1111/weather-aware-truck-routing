@@ -1,6 +1,6 @@
 from datetime import timedelta
 
-from trips.domain.forecast import HourlyForecast
+from trips.domain.forecast import ForecastLookup, HourlyForecast, snap
 
 from .factories import START
 
@@ -35,4 +35,17 @@ def test_outside_the_forecast_window_returns_none():
 
 
 def test_missing_values_return_none():
-    assert make_forecast().hour(2) is None
+    assert make_forecast().at(START + timedelta(hours=2)) is None
+
+
+def test_snap_rounds_to_the_lattice():
+    assert snap((40.023, -99.976)) == (40.0, -100.0)
+    assert snap((40.03, -99.97)) == (40.05, -99.95)
+
+
+def test_lookup_resolves_nearby_coordinates_to_the_same_lattice_point():
+    forecast = make_forecast()
+    lookup = ForecastLookup({(40.0, -100.0): forecast})
+
+    assert lookup.get((40.01, -99.99)) is forecast
+    assert lookup.get((41.0, -100.0)) is None

@@ -30,6 +30,7 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "config.urls"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 8 * 1024 * 1024
 WSGI_APPLICATION = "config.wsgi.application"
 
 DATABASES = {}
@@ -56,18 +57,17 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "places": os.environ.get("PLACES_RATE_LIMIT", "60/min"),
         "trip_plan": os.environ.get("TRIP_PLAN_RATE_LIMIT", "20/min"),
+        "forecast_points": os.environ.get("TRIP_PLAN_RATE_LIMIT", "20/min"),
     },
     "EXCEPTION_HANDLER": "trips.api.exception_handler.exception_handler",
 }
 
 TRUCK_ROUTING = {
     "OSRM_BASE_URL": os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org"),
-    "OPEN_METEO_BASE_URL": os.environ.get("OPEN_METEO_BASE_URL", "https://api.open-meteo.com"),
-    "OPEN_METEO_API_KEY": os.environ.get("OPEN_METEO_API_KEY", ""),
     "PHOTON_BASE_URL": os.environ.get("PHOTON_BASE_URL", "https://photon.komoot.io"),
     "HTTP_TIMEOUT_SECONDS": float(os.environ.get("HTTP_TIMEOUT_SECONDS", "10")),
     "HTTP_USER_AGENT": os.environ.get("HTTP_USER_AGENT", "weather-aware-truck-routing/1.0"),
-    "WEATHER_CACHE_SECONDS": int(os.environ.get("WEATHER_CACHE_SECONDS", "900")),
+    "ROUTE_CACHE_SECONDS": int(os.environ.get("ROUTE_CACHE_SECONDS", "900")),
 }
 
 LOGGING = {

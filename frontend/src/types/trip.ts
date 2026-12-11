@@ -15,6 +15,22 @@ export interface TripPlanRequest {
   sampleIntervalMiles: SampleInterval
 }
 
+export interface ForecastWindow {
+  startTime: string
+  endTime: string
+  points: LatLon[]
+}
+
+export interface PointForecast {
+  lat: number
+  lon: number
+  windMph: (number | null)[]
+  rainInPerHr: (number | null)[]
+  snowInPerHr: (number | null)[]
+}
+
+export type TripPlanStage = 'routes' | 'weather' | 'scoring'
+
 export interface Weather {
   windMph: number
   rainInPerHr: number

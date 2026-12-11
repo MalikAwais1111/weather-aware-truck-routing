@@ -1,7 +1,25 @@
-import type { Checkpoint, Heatmap, RouteOption, TripPlan, TripPlanRequest } from '../types/trip'
-import type { CheckpointDto, HeatmapDto, RouteOptionDto, TripPlanDto, TripPlanRequestDto } from './dto'
+import type {
+  Checkpoint,
+  ForecastWindow,
+  Heatmap,
+  LatLon,
+  PointForecast,
+  RouteOption,
+  TripPlan,
+  TripPlanRequest,
+} from '../types/trip'
+import type {
+  CheckpointDto,
+  ForecastPointsResponseDto,
+  HeatmapDto,
+  OpenMeteoLocationDto,
+  RouteOptionDto,
+  TripPlanDto,
+  TripPlanRequestDto,
+  TripRequestDto,
+} from './dto'
 
-export function toTripPlanRequestDto(request: TripPlanRequest): TripPlanRequestDto {
+export function toTripRequestDto(request: TripPlanRequest): TripRequestDto {
   return {
     origin: request.origin,
     destination: request.destination,
@@ -9,6 +27,52 @@ export function toTripPlanRequestDto(request: TripPlanRequest): TripPlanRequestD
     load_weight_lbs: request.loadWeightLbs,
     sample_interval_miles: request.sampleIntervalMiles,
   }
+}
+
+export function toTripPlanRequestDto(
+  request: TripPlanRequest,
+  forecastWindow: ForecastWindow,
+  forecasts: PointForecast[],
+): TripPlanRequestDto {
+  return {
+    ...toTripRequestDto(request),
+    weather: {
+      start_time: forecastWindow.startTime,
+      points: forecasts.map((forecast) => ({
+        lat: forecast.lat,
+        lon: forecast.lon,
+        wind_mph: forecast.windMph,
+        rain_in_per_hr: forecast.rainInPerHr,
+        snow_in_per_hr: forecast.snowInPerHr,
+      })),
+    },
+  }
+}
+
+export function toForecastWindow(dto: ForecastPointsResponseDto): ForecastWindow {
+  return { startTime: dto.start_time, endTime: dto.end_time, points: dto.points }
+}
+
+/**
+ * Open-Meteo splits rain into large-scale `rain` and convective `showers`; a driver gets wet
+ * either way, so they are added together.
+ */
+export function toPointForecast([lat, lon]: LatLon, dto: OpenMeteoLocationDto): PointForecast {
+  const { hourly } = dto
+  return {
+    lat,
+    lon,
+    windMph: hourly.wind_speed_10m,
+    rainInPerHr: hourly.rain.map((rain, hour) =>
+      rain === null ? null : roundTo(rain + (hourly.showers[hour] ?? 0), 3),
+    ),
+    snowInPerHr: hourly.snowfall,
+  }
+}
+
+function roundTo(value: number, digits: number): number {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
 }
 
 export function toTripPlan(dto: TripPlanDto): TripPlan {

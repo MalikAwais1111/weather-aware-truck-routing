@@ -6,11 +6,26 @@ from trips.clients.photon import Place
 from trips.domain.geo import Coordinate
 from trips.domain.recommendation import RouteRiskSummary
 from trips.domain.risk import RiskLevel
-from trips.services.trip_planner import Heatmap, PlannedCheckpoint, PlannedRoute, PlannedSegment, TripPlan
+from trips.services.trip_planner import (
+    ForecastRequest,
+    Heatmap,
+    PlannedCheckpoint,
+    PlannedRoute,
+    PlannedSegment,
+    TripPlan,
+)
 
 
 def present_places(places: list[Place]) -> dict:
     return {"results": [{"label": place.label, "lat": place.lat, "lon": place.lon} for place in places]}
+
+
+def present_forecast_request(forecast_request: ForecastRequest) -> dict:
+    return {
+        "start_time": _iso(forecast_request.start),
+        "end_time": _iso(forecast_request.end),
+        "points": [[lat, lon] for lat, lon in forecast_request.points],
+    }
 
 
 def present_trip_plan(plan: TripPlan, origin: dict, destination: dict) -> dict:

@@ -9,8 +9,14 @@ import { StatusMessage } from '../../components/StatusMessage'
 import { TripForm } from '../../components/TripForm'
 import { TripMap } from '../../components/TripMap'
 import { useTripPlan } from '../../hooks/useTripPlan'
-import type { HeatmapMetric, TripPlan, TripPlanRequest } from '../../types/trip'
+import type { HeatmapMetric, TripPlan, TripPlanRequest, TripPlanStage } from '../../types/trip'
 import styles from './TripPlannerPage.module.css'
+
+const STAGE_MESSAGES: Record<TripPlanStage, string> = {
+  routes: 'Finding three route options and their checkpoints...',
+  weather: 'Downloading the hourly forecast along each route...',
+  scoring: 'Scoring weather risk and picking the safest route...',
+}
 
 export function TripPlannerPage() {
   const tripPlan = useTripPlan()
@@ -43,9 +49,7 @@ export function TripPlannerPage() {
 
         <div className={styles.results} aria-live="polite">
           {tripPlan.isError && <StatusMessage tone="error">{tripPlan.error.message}</StatusMessage>}
-          {tripPlan.isPending && (
-            <StatusMessage>Fetching routes and the forecast along each one. This can take a few seconds.</StatusMessage>
-          )}
+          {tripPlan.isPending && <StatusMessage>{STAGE_MESSAGES[tripPlan.stage ?? 'routes']}</StatusMessage>}
           {!plan && !tripPlan.isPending && !tripPlan.isError && (
             <StatusMessage>
               Choose an origin and destination, then we will compare three routes and recommend the safest one.

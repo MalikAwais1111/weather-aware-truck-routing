@@ -1,15 +1,20 @@
-"""Plans a trip end to end: routes, checkpoint weather, risk, recommendation and heatmap."""
+"""Plans a trip in two steps.
+
+``forecast_request`` lists the weather points and hours a trip needs. The browser fetches those
+forecasts from the weather API, so every visitor uses their own rate-limit quota, and sends them
+back to ``plan``, which scores the routes, picks the recommendation and builds the heatmap.
+"""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
+from django.core.cache import cache as default_cache
 
 from trips.clients.http import build_session
-from trips.clients.open_meteo import OpenMeteoClient
 from trips.clients.osrm import OsrmClient
 from trips.domain.corridor import CorridorGrid, build_corridor_grid
-from trips.domain.forecast import HourlyForecast
+from trips.domain.forecast import ForecastLookup, HourlyForecast, snap
 from trips.domain.geo import Coordinate, cumulative_miles, slice_polyline, thin_polyline
 from trips.domain.recommendation import (
     RiskSegment,
@@ -25,7 +30,6 @@ from trips.domain.risk import RiskAssessment, RiskLevel, WeatherSample, assess
 from trips.domain.sampling import CheckpointPosition, RoutePath, checkpoint_positions
 
 from .route_options import find_route_options
-from .weather_service import WeatherService
 
 HEATMAP_HOURS = 48
 ROUTE_COUNT = 3
@@ -40,6 +44,24 @@ class TripRequest:
     departure: datetime
     load_lbs: float
     interval_miles: float
+
+
+@dataclass(frozen=True)
+class ForecastRequest:
+    start: datetime
+    end: datetime
+    points: list[Coordinate]
+
+
+@dataclass(frozen=True)
+class TripLayout:
+    """Everything about a trip that does not depend on the weather."""
+
+    paths: list[RoutePath]
+    positions_per_route: list[list[CheckpointPosition]]
+    grid: CorridorGrid
+    window_start: datetime
+    window_end: datetime
 
 
 @dataclass(frozen=True)
@@ -103,24 +125,22 @@ class TripPlan:
 
 
 class TripPlanner:
-    def __init__(self, router: OsrmClient, weather: WeatherService):
+    def __init__(self, router: OsrmClient, cache=default_cache, cache_seconds: int = 900):
         self._router = router
-        self._weather = weather
+        self._cache = cache
+        self._cache_seconds = cache_seconds
 
-    def plan(self, request: TripRequest) -> TripPlan:
-        paths = find_route_options(self._router, request.origin, request.destination, ROUTE_COUNT)
-        positions_per_route = [checkpoint_positions(path, request.interval_miles) for path in paths]
-        grid = build_corridor_grid([path.coordinates for path in paths])
+    def forecast_request(self, request: TripRequest) -> ForecastRequest:
+        layout = self._layout(request)
+        coordinates = [position.coordinate for positions in layout.positions_per_route for position in positions]
+        points = list(dict.fromkeys(snap(coordinate) for coordinate in coordinates + layout.grid.cells))
+        return ForecastRequest(start=layout.window_start, end=layout.window_end, points=points)
 
-        window_start, window_end = _forecast_window(request.departure, paths)
-        checkpoint_coordinates = [position.coordinate for positions in positions_per_route for position in positions]
-        forecasts = self._weather.forecasts_for(checkpoint_coordinates + grid.cells, window_start, window_end)
-        checkpoint_forecasts = iter(forecasts[: len(checkpoint_coordinates)])
-        cell_forecasts = forecasts[len(checkpoint_coordinates) :]
-
+    def plan(self, request: TripRequest, forecasts: ForecastLookup) -> TripPlan:
+        layout = self._layout(request)
         checkpoints_per_route = [
-            [_checkpoint(position, next(checkpoint_forecasts), request) for position in positions]
-            for positions in positions_per_route
+            [_checkpoint(position, forecasts.get(position.coordinate), request) for position in positions]
+            for positions in layout.positions_per_route
         ]
         segments_per_route = [
             risk_segments([ScoredCheckpoint(checkpoint.mile, _level(checkpoint)) for checkpoint in checkpoints])
@@ -130,7 +150,7 @@ class TripPlanner:
             RouteCandidate(
                 f"route-{index + 1}", f"Route {ROUTE_LABELS[index]}", path.duration_seconds, summarize(segments)
             )
-            for index, (path, segments) in enumerate(zip(paths, segments_per_route))
+            for index, (path, segments) in enumerate(zip(layout.paths, segments_per_route))
         ]
 
         ranked = rank_routes(candidates)
@@ -152,7 +172,7 @@ class TripPlanner:
                 segments=_planned_segments(path, segments),
             )
             for candidate, path, checkpoints, segments in zip(
-                candidates, paths, checkpoints_per_route, segments_per_route
+                candidates, layout.paths, checkpoints_per_route, segments_per_route
             )
         ]
         return TripPlan(
@@ -161,21 +181,41 @@ class TripPlanner:
             recommended_route_id=best.route_id,
             recommendation_reason=explain_recommendation(ranked),
             advisory=_advisory(best.summary),
-            heatmap=_heatmap(grid, cell_forecasts, window_start, request.load_lbs),
+            heatmap=_heatmap(layout.grid, forecasts, layout.window_start, request.load_lbs),
         )
+
+    def _layout(self, request: TripRequest) -> TripLayout:
+        paths = self._route_options(request.origin, request.destination)
+        window_start, window_end = _forecast_window(request.departure, paths)
+        return TripLayout(
+            paths=paths,
+            positions_per_route=[checkpoint_positions(path, request.interval_miles) for path in paths],
+            grid=build_corridor_grid([path.coordinates for path in paths]),
+            window_start=window_start,
+            window_end=window_end,
+        )
+
+    def _route_options(self, origin: Coordinate, destination: Coordinate) -> list[RoutePath]:
+        """Routes are cached so both planning steps work on the same geometry without asking OSRM twice."""
+        key = "routes:{:.5f},{:.5f}:{:.5f},{:.5f}".format(*origin, *destination)
+        paths = self._cache.get(key)
+        if paths is None:
+            paths = find_route_options(self._router, origin, destination, ROUTE_COUNT)
+            self._cache.set(key, paths, self._cache_seconds)
+        return paths
 
 
 def build_trip_planner() -> TripPlanner:
     config = settings.TRUCK_ROUTING
-    session = build_session()
-    router = OsrmClient(config["OSRM_BASE_URL"], session)
-    weather_client = OpenMeteoClient(config["OPEN_METEO_BASE_URL"], session, config["OPEN_METEO_API_KEY"])
-    return TripPlanner(router, WeatherService(weather_client, config["WEATHER_CACHE_SECONDS"]))
+    router = OsrmClient(config["OSRM_BASE_URL"], build_session())
+    return TripPlanner(router, cache_seconds=config["ROUTE_CACHE_SECONDS"])
 
 
-def _checkpoint(position: CheckpointPosition, forecast: HourlyForecast, request: TripRequest) -> PlannedCheckpoint:
+def _checkpoint(
+    position: CheckpointPosition, forecast: HourlyForecast | None, request: TripRequest
+) -> PlannedCheckpoint:
     eta = request.departure + timedelta(seconds=position.offset_seconds)
-    weather = forecast.at(eta)
+    weather = forecast.at(eta) if forecast else None
     return PlannedCheckpoint(
         mile=position.mile,
         coordinate=position.coordinate,
@@ -212,11 +252,13 @@ def _forecast_window(departure: datetime, paths: list[RoutePath]) -> tuple[datet
     return _floor_hour(departure), _ceil_hour(departure + span) + timedelta(hours=1)
 
 
-def _heatmap(grid: CorridorGrid, forecasts: list[HourlyForecast], start: datetime, load_lbs: float) -> Heatmap:
-    offset = round((start - forecasts[0].start) / timedelta(hours=1)) if forecasts else 0
+def _heatmap(grid: CorridorGrid, forecasts: ForecastLookup, start: datetime, load_lbs: float) -> Heatmap:
     cells = []
-    for coordinate, forecast in zip(grid.cells, forecasts):
-        samples = [forecast.hour(offset + hour) for hour in range(HEATMAP_HOURS + 1)]
+    for coordinate in grid.cells:
+        forecast = forecasts.get(coordinate)
+        samples = [
+            forecast.at(start + timedelta(hours=hour)) if forecast else None for hour in range(HEATMAP_HOURS + 1)
+        ]
         cells.append(
             HeatmapCell(
                 coordinate=coordinate,

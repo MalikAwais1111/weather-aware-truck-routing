@@ -103,13 +103,14 @@ weather-aware-truck-routing/
 │   ├── config/                 Django settings, root URLs, WSGI
 │   └── trips/
 │       ├── api/                HTTP layer: views, request serializers, response presenters, error mapping
-│       ├── services/           Orchestration: route options, weather lookups with caching, the trip planner
-│       ├── clients/            Thin clients for OSRM, Open-Meteo and Photon
+│       ├── services/           Orchestration: route options and the two-step trip planner
+│       ├── clients/            Thin clients for OSRM and Photon
 │       ├── domain/             Pure logic, no Django: geometry, sampling, risk rules, ranking, corridor grid
 │       └── tests/              One test module per unit, plus API tests
 ├── frontend/
 │   └── src/
-│       ├── api/                HTTP client, DTO types, snake_case → camelCase mappers, endpoint functions
+│       ├── api/                HTTP client, DTO types, snake_case → camelCase mappers, backend and Open-Meteo calls
+│       ├── services/           Trip planning steps chained in order (routes → weather → scoring)
 │       ├── hooks/              React Query hooks and small reusable hooks (debounce, heatmap renderer)
 │       ├── components/         One folder per component: .tsx, .module.css, test, index.ts
 │       ├── pages/              Page-level composition and state (TripPlannerPage)
@@ -123,19 +124,24 @@ weather-aware-truck-routing/
 └── .github/workflows/ci.yml    Lint, test and build on every push
 ```
 
-Components never call `fetch` themselves. They get data through hooks in `hooks/`, which call functions in `api/`.
+Components never call `fetch` themselves. They get data through hooks in `hooks/`, which call functions in `api/`
+(directly, or through `services/` when one action needs several calls).
 
 ## How it works, briefly
 
-A single request, `POST /api/trips/plan/`, does the heavy lifting on the server:
+Planning a trip takes three steps. The server does the routing and every risk decision, and the browser downloads the
+weather in between:
 
 ```
-routes (OSRM) ──► checkpoints + ETAs ──► forecasts (Open-Meteo, batched + cached) ──► risk per checkpoint
-                                                                                            │
-heatmap grid over the corridor ◄─────────── same forecast request ◄─────────────────────────┤
-                                                                                            ▼
-                                                     miles per risk level ──► ranking ──► recommendation
+server   POST /api/trips/forecast-points/   routes (OSRM) ──► checkpoints + ETAs + heatmap grid ──► weather points
+browser  Open-Meteo, 50 points per request  hourly wind, rain and snow for every point
+server   POST /api/trips/plan/              risk per checkpoint ──► miles per level ──► ranking ──► recommendation
+                                            heatmap: risk for every grid cell and hour
 ```
+
+The weather is fetched by the browser because Open-Meteo's free tier limits calls per IP address. A free host shares
+its IP with many other apps, so server-side calls were rejected with HTTP 429, while every visitor's browser has its
+own quota. The browser only passes the numbers along; all the rules still run in Django.
 
 - **Three routes.** OSRM's public server often returns only one or two alternatives. When it does, we ask for routes
   forced through a point offset to either side of the trip's midpoint and keep the ones that are genuinely different
@@ -154,11 +160,12 @@ The full reasoning, including threshold boundaries, is in [docs/RISK_MODEL.md](d
 
 ## Testing and code quality
 
-- **Backend:** 94 tests covering every risk threshold boundary and load rule, checkpoint spacing and ETA maths,
-  forecast-hour lookup, the ranking order, route option selection, weather batching and caching, the external API
-  clients (mocked with `responses`) and the HTTP endpoints. They run in under a second and never touch the network.
-- **Frontend:** 42 tests covering the API layer and mappers, formatting and colour utilities, the debounce hook, and
-  the form, autocomplete, route cards, recommendation banner and heatmap controls.
+- **Backend:** 100 tests covering every risk threshold boundary and load rule, checkpoint spacing and ETA maths,
+  forecast-hour lookup and lattice snapping, the ranking order, route option selection, both planning steps, forecast
+  validation, the external API clients (mocked with `responses`) and the HTTP endpoints. They run in under a second and never touch the network.
+- **Frontend:** 50 tests covering the API layer and mappers, the Open-Meteo batching, retries and cache, the planning
+  steps, formatting and colour utilities, the debounce hook, and the form, autocomplete, route cards, recommendation
+  banner and heatmap controls.
 - **Tooling:** Ruff (lint and format) for Python, oxlint and Prettier for TypeScript, strict TypeScript, and a GitHub
   Actions workflow that runs all of it plus a production build.
 
@@ -169,8 +176,9 @@ The full reasoning, including threshold boundaries, is in [docs/RISK_MODEL.md](d
   a truck-aware router such as OpenRouteService's `driving-hgv` profile only means writing a new client in
   `backend/trips/clients/`.
 - **Free public APIs.** OSRM's demo server and Open-Meteo's free tier are rate-limited and have no uptime guarantee.
-  Weather lookups are de-duplicated on a ~3 mile grid and cached for 15 minutes to stay well inside the limits, and an
-  `OPEN_METEO_API_KEY` setting is there for the commercial endpoint.
+  Weather lookups are de-duplicated on a ~3 mile grid, made from each visitor's browser against their own quota, and
+  kept in the browser for 15 minutes. One visitor planning many long trips in a few minutes can still hit Open-Meteo's
+  per-minute limit; the app then says so and asks them to try again in a minute.
 - **Forecast range.** Departures are limited to the next 7 days so even a long trip stays inside the forecast window.
   If any part of a trip still falls outside it, those miles are reported as "unknown" rather than guessed.
 - **Sustained wind, not gusts.** The thresholds are applied to the 10 m sustained wind speed, which is how the rules

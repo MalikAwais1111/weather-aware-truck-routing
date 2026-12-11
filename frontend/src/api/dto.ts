@@ -5,12 +5,43 @@ export interface PlaceSearchResponseDto {
   results: Place[]
 }
 
-export interface TripPlanRequestDto {
+export interface TripRequestDto {
   origin: Place
   destination: Place
   departure_time: string
   load_weight_lbs: number
   sample_interval_miles: SampleInterval
+}
+
+export interface ForecastPointsResponseDto {
+  start_time: string
+  end_time: string
+  points: LatLon[]
+}
+
+export interface PointForecastDto {
+  lat: number
+  lon: number
+  wind_mph: (number | null)[]
+  rain_in_per_hr: (number | null)[]
+  snow_in_per_hr: (number | null)[]
+}
+
+export interface TripPlanRequestDto extends TripRequestDto {
+  weather: {
+    start_time: string
+    points: PointForecastDto[]
+  }
+}
+
+export interface OpenMeteoLocationDto {
+  hourly: {
+    time: string[]
+    wind_speed_10m: (number | null)[]
+    rain: (number | null)[]
+    showers: (number | null)[]
+    snowfall: (number | null)[]
+  }
 }
 
 export interface CheckpointDto {

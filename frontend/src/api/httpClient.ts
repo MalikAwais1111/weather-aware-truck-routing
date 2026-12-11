@@ -1,5 +1,7 @@
 import { API_BASE_URL } from '../constants/config'
 
+const MESSAGE_KEYS = ['detail', 'non_field_errors', 'reason']
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -17,14 +19,18 @@ interface RequestOptions {
   signal?: AbortSignal
 }
 
-export async function request<T>(
-  path: string,
+export function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return fetchJson<T>(`${API_BASE_URL}${path}`, options)
+}
+
+export async function fetchJson<T>(
+  url: string,
   { method = 'GET', query, body, signal }: RequestOptions = {},
 ): Promise<T> {
   const search = query ? `?${new URLSearchParams(query).toString()}` : ''
   let response: Response
   try {
-    response = await fetch(`${API_BASE_URL}${path}${search}`, {
+    response = await fetch(`${url}${search}`, {
       method,
       signal,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -50,11 +56,11 @@ export function extractErrorMessage(payload: unknown): string | null {
   if (Array.isArray(payload)) return payload.length ? extractErrorMessage(payload[0]) : null
   if (payload && typeof payload === 'object') {
     const entries = Object.entries(payload as Record<string, unknown>)
-    const detail = entries.find(([key]) => key === 'detail' || key === 'non_field_errors')
+    const detail = entries.find(([key]) => MESSAGE_KEYS.includes(key))
     const [key, value] = detail ?? entries[0] ?? []
     if (value === undefined) return null
     const message = extractErrorMessage(value)
-    if (!message || key === 'detail' || key === 'non_field_errors') return message
+    if (!message || MESSAGE_KEYS.includes(key as string)) return message
     return `${humanizeField(key as string)}: ${message}`
   }
   return null

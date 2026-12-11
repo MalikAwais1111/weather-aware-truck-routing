@@ -30,9 +30,10 @@ If segment durations are ever missing, time is spread by distance instead.
 
 ## 2. Weather at each checkpoint
 
-**Files:** `clients/open_meteo.py`, `domain/forecast.py`, `services/weather_service.py`
+**Files:** `frontend/src/api/weatherApi.ts`, `domain/forecast.py`
 
-For each checkpoint we fetch Open-Meteo's hourly forecast in mph and inches and then pick the right hour:
+For each checkpoint the browser fetches Open-Meteo's hourly forecast in mph and inches and sends it to the backend,
+which picks the right hour:
 
 | Variable | Open-Meteo field   | Meaning in the API         | Hour we use                    |
 | -------- | ------------------ | -------------------------- | ------------------------------ |
@@ -43,9 +44,10 @@ For each checkpoint we fetch Open-Meteo's hourly forecast in mph and inches and 
 Open-Meteo splits rain into large-scale `rain` and convective `showers`. A driver experiences both as rain, so we
 add them together.
 
-Many checkpoints are close together, and the three routes share stretches. Before calling the API we snap each point
-to a 0.05° lattice (about 3 miles, roughly the resolution of the forecast models) and fetch each unique point once.
-Requests are batched 50 locations at a time, run in parallel, and cached for 15 minutes.
+Many checkpoints are close together, and the three routes share stretches. Before any weather is fetched the backend
+snaps each point to a 0.05° lattice (about 3 miles, roughly the resolution of the forecast models), so each unique
+point is fetched once. The browser requests them 50 locations at a time, a few requests in parallel, and keeps them
+for 15 minutes. If a point's forecast is missing, its checkpoint is marked unknown rather than guessed.
 
 ## 3. Classifying a checkpoint
 

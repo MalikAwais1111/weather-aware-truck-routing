@@ -27,27 +27,30 @@ wakes up.
 
 ### Backend
 
-| Variable                | Default                           | Purpose                                                        |
-| ----------------------- | --------------------------------- | -------------------------------------------------------------- |
-| `DJANGO_SECRET_KEY`     | insecure dev key                  | **Set in production.**                                         |
-| `DJANGO_DEBUG`          | `false`                           | `true` only for local development                              |
-| `DJANGO_ALLOWED_HOSTS`  | `localhost,127.0.0.1`             | Comma-separated host names; `.onrender.com` matches subdomains |
-| `CORS_ALLOWED_ORIGINS`  | `http://localhost:5173`           | Comma-separated frontend origins                               |
-| `OSRM_BASE_URL`         | `https://router.project-osrm.org` | Point at your own OSRM server if you run one                   |
-| `OPEN_METEO_BASE_URL`   | `https://api.open-meteo.com`      | Use `https://customer-api.open-meteo.com` with a paid key      |
-| `OPEN_METEO_API_KEY`    | empty                             | Optional commercial key                                        |
-| `PHOTON_BASE_URL`       | `https://photon.komoot.io`        | Geocoder                                                       |
-| `HTTP_TIMEOUT_SECONDS`  | `10`                              | Timeout for each upstream request                              |
-| `WEATHER_CACHE_SECONDS` | `900`                             | How long forecasts are cached                                  |
-| `TRIP_PLAN_RATE_LIMIT`  | `20/min`                          | Per-client limit for trip planning                             |
-| `PLACES_RATE_LIMIT`     | `60/min`                          | Per-client limit for place search                              |
-| `LOG_LEVEL`             | `INFO`                            | Root log level                                                 |
+| Variable               | Default                           | Purpose                                                        |
+| ---------------------- | --------------------------------- | -------------------------------------------------------------- |
+| `DJANGO_SECRET_KEY`    | insecure dev key                  | **Set in production.**                                         |
+| `DJANGO_DEBUG`         | `false`                           | `true` only for local development                              |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1`             | Comma-separated host names; `.onrender.com` matches subdomains |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173`           | Comma-separated frontend origins                               |
+| `OSRM_BASE_URL`        | `https://router.project-osrm.org` | Point at your own OSRM server if you run one                   |
+| `PHOTON_BASE_URL`      | `https://photon.komoot.io`        | Geocoder                                                       |
+| `HTTP_TIMEOUT_SECONDS` | `10`                              | Timeout for each upstream request                              |
+| `ROUTE_CACHE_SECONDS`  | `900`                             | How long routes are kept between the two planning calls        |
+| `TRIP_PLAN_RATE_LIMIT` | `20/min`                          | Per-client limit for each of the two trip planning endpoints   |
+| `PLACES_RATE_LIMIT`    | `60/min`                          | Per-client limit for place search                              |
+| `LOG_LEVEL`            | `INFO`                            | Root log level                                                 |
 
 ### Frontend
 
-| Variable            | Default | Purpose                                        |
-| ------------------- | ------- | ---------------------------------------------- |
-| `VITE_API_BASE_URL` | `/api`  | Where the API lives, including the `/api` path |
+| Variable                   | Default                      | Purpose                                         |
+| -------------------------- | ---------------------------- | ----------------------------------------------- |
+| `VITE_API_BASE_URL`        | `/api`                       | Where the API lives, including the `/api` path  |
+| `VITE_OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | Weather API the browser calls for the forecasts |
+
+The backend never calls the weather API, so it needs no weather settings. Free hosts share outgoing IP addresses
+between many apps, and Open-Meteo's per-IP free quota runs out quickly there. Fetching from each visitor's browser
+avoids that. See [ARCHITECTURE.md](ARCHITECTURE.md#why-the-browser-fetches-the-weather).
 
 ## Other hosts
 

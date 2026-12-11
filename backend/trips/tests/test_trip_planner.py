@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import pytest
 
+from trips.domain.forecast import ForecastLookup
 from trips.domain.risk import RiskLevel
 from trips.services.trip_planner import HEATMAP_HOURS, TripPlanner, TripRequest
 
@@ -17,33 +18,36 @@ SLOW_CALM_ROUTE = SLOW_CALM_ROUTE.__class__(
 
 
 class FakeRouter:
+    def __init__(self):
+        self.calls = 0
+
     def routes(self, waypoints, alternatives=0):
+        self.calls += 1
         return [FAST_STORMY_ROUTE, SLOW_CALM_ROUTE, SLOW_CALM_ROUTE]
 
 
-class FakeWeather:
-    """Stormy north of latitude 39.75, calm to the south."""
-
-    def __init__(self):
-        self.window = None
-
-    def forecasts_for(self, coordinates, start, end):
-        self.window = (start, end)
-        stormy = constant_forecast(wind=40, start=start)
-        calm = constant_forecast(wind=5, start=start)
-        return [stormy if lat > 39.75 else calm for lat, _ in coordinates]
+def fake_weather(points, start):
+    """Stormy north of latitude 39.75, calm to the south, like a browser would send it back."""
+    stormy = constant_forecast(wind=40, start=start)
+    calm = constant_forecast(wind=5, start=start)
+    return ForecastLookup({point: stormy if point[0] > 39.75 else calm for point in points})
 
 
-def plan(load_lbs):
-    weather = FakeWeather()
-    request = TripRequest(
+def trip_request(load_lbs):
+    return TripRequest(
         origin=(40.0, -100.0),
         destination=(40.0, -99.0),
         departure=START + timedelta(minutes=30),
         load_lbs=load_lbs,
         interval_miles=10,
     )
-    return TripPlanner(FakeRouter(), weather).plan(request), weather
+
+
+def plan(load_lbs):
+    planner = TripPlanner(FakeRouter())
+    request = trip_request(load_lbs)
+    forecast_request = planner.forecast_request(request)
+    return planner.plan(request, fake_weather(forecast_request.points, forecast_request.start)), forecast_request
 
 
 def test_heavy_load_avoids_the_windy_route():
@@ -83,11 +87,42 @@ def test_segments_cover_the_route_end_to_end():
 
 
 def test_heatmap_spans_48_hours_from_the_departure_hour():
-    result, weather = plan(load_lbs=10_000)
+    result, forecast_request = plan(load_lbs=10_000)
 
     heatmap = result.heatmap
     assert heatmap.start == START
-    assert weather.window == (START, START + timedelta(hours=HEATMAP_HOURS + 2))
+    assert (forecast_request.start, forecast_request.end) == (START, START + timedelta(hours=HEATMAP_HOURS + 2))
     assert heatmap.cells
     assert all(len(cell.risk) == HEATMAP_HOURS + 1 for cell in heatmap.cells)
     assert {cell.risk[0] for cell in heatmap.cells} <= {RiskLevel.LOW, RiskLevel.HIGH}
+
+
+def test_forecast_points_are_snapped_and_unique():
+    _, forecast_request = plan(load_lbs=10_000)
+
+    points = forecast_request.points
+    assert len(points) == len(set(points))
+    assert (40.0, -100.0) in points
+    assert all(round(lat / 0.05, 6).is_integer() and round(lon / 0.05, 6).is_integer() for lat, lon in points)
+
+
+def test_routes_are_fetched_once_for_both_planning_steps():
+    router = FakeRouter()
+    planner = TripPlanner(router)
+    request = trip_request(10_000)
+
+    forecast_request = planner.forecast_request(request)
+    planner.plan(request, fake_weather(forecast_request.points, forecast_request.start))
+
+    assert router.calls == 1
+
+
+def test_points_without_forecasts_are_reported_as_unknown():
+    planner = TripPlanner(FakeRouter())
+
+    result = planner.plan(trip_request(10_000), ForecastLookup({}))
+
+    route = result.routes[0]
+    assert route.summary.unknown_miles == pytest.approx(route.distance_miles)
+    assert result.advisory.startswith("Part of the trip")
+    assert all(risk is None for cell in result.heatmap.cells for risk in cell.risk)

@@ -5,12 +5,9 @@ import requests
 import responses
 
 from trips.clients.http import build_session
-from trips.clients.open_meteo import OpenMeteoClient
 from trips.clients.osrm import OsrmClient
 from trips.clients.photon import PhotonClient
 from trips.exceptions import ExternalServiceError, RouteNotFoundError
-
-from .factories import START
 
 OSRM_URL = "https://osrm.test/route/v1/driving/-100.000000,40.000000;-99.000000,41.000000"
 
@@ -45,55 +42,6 @@ def test_osrm_no_route_raises_route_not_found():
 
     with pytest.raises(RouteNotFoundError):
         OsrmClient("https://osrm.test", build_session()).routes([(40.0, -100.0), (41.0, -99.0)])
-
-
-@responses.activate
-def test_open_meteo_combines_rain_and_showers():
-    responses.get(
-        "https://weather.test/v1/forecast",
-        json=[
-            {
-                "hourly": {
-                    "time": ["2026-01-01T12:00", "2026-01-01T13:00"],
-                    "wind_speed_10m": [10.0, 12.0],
-                    "rain": [0.1, None],
-                    "showers": [0.05, 0.2],
-                    "snowfall": [0.0, 0.3],
-                }
-            },
-            {
-                "hourly": {
-                    "time": ["2026-01-01T12:00"],
-                    "wind_speed_10m": [5.0],
-                    "rain": [0.0],
-                    "showers": [None],
-                    "snowfall": [0.0],
-                }
-            },
-        ],
-    )
-
-    first, second = OpenMeteoClient("https://weather.test", build_session()).hourly(
-        [(40.0, -100.0), (41.0, -99.0)], START, START
-    )
-
-    assert first.start == START
-    assert first.rain_in_per_hr == pytest.approx([0.15, None])
-    assert first.snow_in_per_hr == [0.0, 0.3]
-    assert second.rain_in_per_hr == [0.0]
-    params = responses.calls[0].request.params
-    assert params["latitude"] == "40.00,41.00"
-    assert params["wind_speed_unit"] == "mph"
-    assert params["precipitation_unit"] == "inch"
-    assert params["start_hour"] == "2026-01-01T12:00"
-
-
-@responses.activate
-def test_open_meteo_error_is_reported():
-    responses.get("https://weather.test/v1/forecast", json={"error": True, "reason": "bad hour"}, status=400)
-
-    with pytest.raises(ExternalServiceError, match="bad hour"):
-        OpenMeteoClient("https://weather.test", build_session()).hourly([(40.0, -100.0)], START, START)
 
 
 @responses.activate

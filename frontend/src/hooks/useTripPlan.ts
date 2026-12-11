@@ -1,7 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
+import { useState } from 'react'
 
-import { planTrip } from '../api/tripsApi'
+import { planTripWithForecasts } from '../services/tripPlanning'
+import type { TripPlanRequest, TripPlanStage } from '../types/trip'
 
 export function useTripPlan() {
-  return useMutation({ mutationFn: planTrip })
+  const [stage, setStage] = useState<TripPlanStage | null>(null)
+  const mutation = useMutation({
+    mutationFn: (tripRequest: TripPlanRequest) => planTripWithForecasts(tripRequest, { onStage: setStage }),
+    onSettled: () => setStage(null),
+  })
+  return { ...mutation, stage }
 }
