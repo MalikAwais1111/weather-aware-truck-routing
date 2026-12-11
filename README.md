@@ -50,7 +50,7 @@ weather heatmap of the trip corridor that you can scrub from departure to 48 hou
 | Geocode  | [Photon](https://photon.komoot.io/) (OpenStreetMap data)  | Free, built for type-ahead search.                                                   |
 | Frontend | React 19, TypeScript, Vite                                | Required by the brief; TypeScript keeps the API contract honest.                     |
 | Data     | TanStack Query                                            | Caching, cancellation and loading states for API calls without hand-rolled effects.  |
-| Map      | Leaflet + react-leaflet, CARTO light basemap              | Lightweight, canvas rendering for routes and the heatmap.                            |
+| Map      | Leaflet + react-leaflet, OpenStreetMap tiles (greyed)     | Lightweight, canvas rendering for routes and the heatmap.                            |
 | Tests    | pytest + pytest-django + responses; Vitest + Testing Lib. | Fast unit tests on both sides, no network needed.                                    |
 
 No API keys are needed to run the project.
