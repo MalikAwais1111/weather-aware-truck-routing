@@ -1,3 +1,5 @@
+import time
+
 import pytest
 import requests
 import responses
@@ -125,3 +127,15 @@ def test_connection_failures_do_not_leak_request_details():
         PhotonClient("https://geo.test", build_session()).search("Denver")
 
     assert str(error.value) == "Geocoding service is unavailable: the request could not be completed"
+
+
+@responses.activate
+def test_rate_limits_fail_fast_without_honouring_retry_after():
+    responses.get("https://geo.test/api/", json={}, status=429, headers={"Retry-After": "3600"})
+
+    started = time.monotonic()
+    with pytest.raises(ExternalServiceError, match="rate limit"):
+        PhotonClient("https://geo.test", build_session()).search("Denver")
+
+    assert time.monotonic() - started < 2
+    assert len(responses.calls) == 1
