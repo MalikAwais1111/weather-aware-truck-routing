@@ -47,7 +47,12 @@ wakes up.
 | -------------------------- | ---------------------------- | ----------------------------------------------- |
 | `VITE_API_BASE_URL`        | `/api`                       | Where the API lives, including the `/api` path  |
 | `VITE_OPEN_METEO_BASE_URL` | `https://api.open-meteo.com` | Weather API the browser calls for the forecasts |
+| `VITE_BASEMAP_URL`         | OpenStreetMap standard tiles | Map tile URL template, e.g. a keyed provider    |
+| `VITE_BASEMAP_ATTRIBUTION` | OpenStreetMap credit         | Attribution to show with a custom tile provider |
 
+`VITE_*` values are compiled into the JavaScript at build time. After changing one on the host, rebuild and redeploy
+the frontend; restarting it is not enough. Only `VITE_API_BASE_URL` has to be set in production. The others have
+working defaults.
 The backend never calls the weather API, so it needs no weather settings. Free hosts share outgoing IP addresses
 between many apps, and Open-Meteo's per-IP free quota runs out quickly there. Fetching from each visitor's browser
 avoids that. See [ARCHITECTURE.md](ARCHITECTURE.md#why-the-browser-fetches-the-weather).

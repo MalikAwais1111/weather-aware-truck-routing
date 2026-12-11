@@ -31,7 +31,7 @@ export function TripMap({
 
   return (
     <MapContainer className={styles.map} center={DEFAULT_MAP_CENTER} zoom={DEFAULT_MAP_ZOOM} preferCanvas>
-      <TileLayer url={BASEMAP_URL} attribution={BASEMAP_ATTRIBUTION} />
+      <TileLayer url={BASEMAP_URL} attribution={BASEMAP_ATTRIBUTION} className="basemap-tiles" maxZoom={19} />
       {plan && (
         <>
           <FitToPlan plan={plan} />

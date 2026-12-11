@@ -65,6 +65,10 @@ select {
   white-space: nowrap;
 }
 
+.basemap-tiles {
+  filter: grayscale(1) brightness(1.06) contrast(0.88);
+}
+
 .leaflet-pane.heatmap-pane {
   filter: blur(10px);
   pointer-events: none;
